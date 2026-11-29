@@ -108,5 +108,9 @@ export PATH="$TL_BIN:$PATH"
 
 bash "$SCRIPT_DIR/install-tlmgr-packages.sh"
 
+# Record what is actually installed on this machine (git-ignored report).
+# Exits non-zero when a tracked package is missing.
+bash "$SCRIPT_DIR/scripts/tlmgr-verify.sh"
+
 echo ""
 echo "latex-env bootstrap complete."

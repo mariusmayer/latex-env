@@ -18,6 +18,7 @@ collectbox
 csquotes
 ctablestack
 dehyph
+dvisvgm
 elocalloc
 enumitem
 environ
@@ -36,12 +37,14 @@ nicematrix
 overpic
 paralist
 placeins
+preview
 romannum
 sauerj
 scalerel
 simplekv
 siunitx
 soul
+standalone
 stdclsdv
 svg
 svn-prov

@@ -42,6 +42,8 @@ The environment provides:
 | `texlive-activate.sh`       | Conda activation hook for TeX Live PATH setup       |
 | `texlive-deactivate.sh`     | Conda deactivation hook                             |
 | `scripts/`                  | Optional helper scripts callable from editors/tasks |
+| `scripts/tlmgr-verify.sh`   | Reports which tracked packages are actually installed |
+| `state/`                    | Per-machine reports, generated, git-ignored         |
 | `README.md`                 | Documentation                                       |
 
 ---
@@ -265,8 +267,8 @@ To install additional packages later:
 tlmgr install <package>
 ```
 
-Then append the package name to `tlmgr-packages.txt`.
-```
+Then append the package name to `tlmgr-packages.txt` and record the change with
+`./scripts/tlmgr-verify.sh` (see [Actual vs. desired state](#actual-vs-desired-state)).
 
 ---
 
@@ -354,6 +356,84 @@ git add latex-env.yml tlmgr-packages.txt
 git commit -m "update dependencies"
 git push
 ```
+
+---
+
+## Actual vs. desired state
+
+Two different things are documented here, and they must not be confused:
+
+| What                 | Where                                    | Tracked in git |
+| -------------------- | ---------------------------------------- | -------------- |
+| Desired packages     | `tlmgr-packages.txt`                     | yes            |
+| TeX Live baseline    | installation profile in `bootstrap-texlive.sh` (`scheme-small` + `collection-basic`, `-latex`, `-latexrecommended`, `-fontsrecommended`, `-pictures`) | yes |
+| Actual state, per machine | `state/tlmgr-status-<host>-<date>.txt`, `state/tlmgr-installed-<host>-<date>.txt` | no (git-ignored) |
+
+TeX Live is a rolling distribution: the repository moves, single `tlmgr install`
+calls can fail, and paths differ between machines (desktop, WSL, devcontainer).
+`install-tlmgr-packages.sh` therefore only warns about failures and keeps going —
+which is exactly why the result has to be recorded:
+
+```bash
+./scripts/tlmgr-verify.sh
+```
+
+The script:
+
+* resolves `tlmgr` via `$TLMGR`, `PATH`, `$CONDA_PREFIX` or `~/.conda/envs/*`
+* compares every entry of `tlmgr-packages.txt` against `tlmgr info --data`
+* prints `ok` / `MISS` with the installed version of each package
+* writes the report plus a full snapshot of installed packages to `state/`
+* exits non-zero if anything is missing
+
+`install.sh` runs it automatically after step 4, so a partial installation ends
+with a visible, dated record instead of a lost warning. The reports are
+per-machine by construction (hostname, date, TeX Live revision, repository), so
+they are ignored by git and never conflict across machines.
+
+---
+
+# Editor integration: Obsidian `latex-render`
+
+The plugin renders ` ```latex ` code blocks by shelling out to TeX, so the
+conda environment must contain three things beyond the LaTeX base:
+
+| Package      | Why                                                            |
+| ------------ | -------------------------------------------------------------- |
+| `standalone` | the plugin always prepends `\documentclass{standalone}`          |
+| `preview`    | for blocks using `\usepackage[active,tightpage]{preview}`        |
+| `dvisvgm`    | DVI → SVG conversion; a binary package that pulls in `dvisvgm.<arch>-<os>` |
+
+Both are tracked in `tlmgr-packages.txt`, so `install.sh` provides them on every
+machine.
+
+The command has to use **absolute paths**: Obsidian is started from the desktop
+environment and does not inherit `conda activate`. Set it per device under
+*Settings → LaTeX Render → Command*, with `<CONDA>` replaced by that machine's
+conda root:
+
+```bash
+export LIBGS=<CONDA>/lib/libgs.so.10 && <CONDA>/texlive/bin/x86_64-linux/latex -interaction=nonstopmode -halt-on-error "{file-path}" && <CONDA>/texlive/bin/x86_64-linux/dvisvgm --font-format=woff2,ah --bbox=5pt "{file-path}"
+```
+
+* `latex`, not `pdflatex` — the plugin needs a DVI file for `dvisvgm`.
+* `LIBGS` points at conda's Ghostscript library so PostScript specials (TikZ
+  shadings, opacity) survive the conversion. Without it they are silently dropped.
+  `--libgs=<CONDA>/lib/libgs.so.10` works as well.
+* `{file-path}` is replaced with a bare file name (e.g. `a1b2c3.tex`), the plugin
+  runs the command inside its temp directory — do not use absolute paths there.
+* `,ah` requires `ttfautohint`; without it `dvisvgm` only warns. Drop `,ah` if
+  the warning is annoying.
+
+Because that command is machine-specific, the plugin's `data.json` is *not*
+tracked in the vault repository (see the vault's `.gitignore`).
+
+Two limitations of the plugin (they are not installation problems):
+
+* A block must not contain `\documentclass` — the plugin prepends its own and
+  LaTeX aborts with *Two `\documentclass` commands*.
+* `\PassOptionsToClass{12pt}{standalone}` only works *before* `\documentclass`,
+  so in a block it is ignored. Use `\Large`/`\LARGE` instead.
 
 ---
 

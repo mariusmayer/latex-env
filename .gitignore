@@ -1,0 +1,3 @@
+# Per-machine install reports written by scripts/tlmgr-verify.sh.
+# These describe *this* machine, so they must not be shared via git.
+state/
